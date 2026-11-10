@@ -1,0 +1,50 @@
+import {
+  Controller,
+  Post,
+  Body,
+  ParseIntPipe,
+  Param,
+  Get,
+  Patch,
+  Delete,
+} from '@nestjs/common';
+import { ScenariosService } from './scenarios.service.js';
+import { CreateScenarioDto } from './dto/create-scenario.dto.js';
+import { FindScenariosQueryDto } from './dto/find-scenarios-query.dto.js';
+import { UpdateScenarioDto } from './dto/update-scenario.dto.js';
+
+@Controller('scenarios')
+export class ScenariosController {
+  constructor(private readonly scenariosService: ScenariosService) {}
+
+  @Post()
+  async create(
+    @Param('userId', ParseIntPipe) userId: number,
+    @Body() createScenarioDto: CreateScenarioDto,
+  ) {
+    return await this.scenariosService.create(userId, createScenarioDto);
+  }
+
+  @Get(':id')
+  async findOne(@Param('id', ParseIntPipe) id: number) {
+    return await this.scenariosService.findOne(id);
+  }
+
+  @Get()
+  async findAll(@Body() query: FindScenariosQueryDto) {
+    return await this.scenariosService.findAll(query);
+  }
+
+  @Patch(':id')
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateScenarioDto: UpdateScenarioDto,
+  ) {
+    return await this.scenariosService.update(id, updateScenarioDto);
+  }
+
+  @Delete(':id')
+  async remove(@Param('id', ParseIntPipe) id: number) {
+    return await this.scenariosService.remove(id);
+  }
+}
