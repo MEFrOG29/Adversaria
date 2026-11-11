@@ -7,6 +7,7 @@ import {
   Get,
   Patch,
   Delete,
+  Query,
 } from '@nestjs/common';
 import { ScenariosService } from './scenarios.service.js';
 import { CreateScenarioDto } from './dto/create-scenario.dto.js';
@@ -17,7 +18,7 @@ import { UpdateScenarioDto } from './dto/update-scenario.dto.js';
 export class ScenariosController {
   constructor(private readonly scenariosService: ScenariosService) {}
 
-  @Post()
+  @Post(':userId')
   async create(
     @Param('userId', ParseIntPipe) userId: number,
     @Body() createScenarioDto: CreateScenarioDto,
@@ -31,7 +32,7 @@ export class ScenariosController {
   }
 
   @Get()
-  async findAll(@Body() query: FindScenariosQueryDto) {
+  async findAll(@Query() query: FindScenariosQueryDto) {
     return await this.scenariosService.findAll(query);
   }
 

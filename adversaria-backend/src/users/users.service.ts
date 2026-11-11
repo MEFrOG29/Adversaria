@@ -1,4 +1,9 @@
-import { users, NewUser, CleanUser } from '../database/drizzle/schema/index.js';
+import {
+  users,
+  NewUser,
+  CleanUser,
+  User,
+} from '../database/drizzle/schema/index.js';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { eq, ilike, or } from 'drizzle-orm';
 
@@ -128,5 +133,15 @@ export class UsersService {
     await this.db.delete(users).where(eq(users.id, id));
 
     return { success: true };
+  }
+
+  async findByIdentifier(identifier: string): Promise<User> {
+    const [user] = await this.db
+      .select()
+      .from(users)
+      .where(or(eq(users.login, identifier), eq(users.email, identifier)));
+
+    if (!user) throw new NotFoundException(`Пользователь не найден`);
+    return user;
   }
 }
