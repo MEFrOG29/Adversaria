@@ -1,5 +1,9 @@
 import { relations } from 'drizzle-orm/relations';
-import { users, scenarios } from './schema.js';
+import { users, scenarios, roles } from './schema.js';
+
+export const rolesRelations = relations(roles, ({ many }) => ({
+  users: many(users),
+}));
 
 export const scenariosRelations = relations(scenarios, ({ one }) => ({
   user: one(users, {
@@ -8,6 +12,10 @@ export const scenariosRelations = relations(scenarios, ({ one }) => ({
   }),
 }));
 
-export const usersRelations = relations(users, ({ many }) => ({
+export const usersRelations = relations(users, ({ one, many }) => ({
+  role: one(roles, {
+    fields: [users.roleId],
+    references: [roles.id],
+  }),
   scenarios: many(scenarios),
 }));

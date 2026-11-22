@@ -12,6 +12,15 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
+export const roles = pgTable(
+  'roles',
+  {
+    id: serial().primaryKey().notNull(),
+    name: varchar({ length: 30 }).notNull(),
+  },
+  (table) => [unique('roles_name_key').on(table.name)],
+);
+
 export const users = pgTable(
   'users',
   {
@@ -20,10 +29,16 @@ export const users = pgTable(
     email: varchar({ length: 30 }).notNull(),
     passwordHash: varchar('password_hash', { length: 255 }).notNull(),
     createdAt: timestamp('created_at', { mode: 'string' }).notNull(),
+    roleId: integer('role_id').notNull().default(1),
   },
   (table) => [
     unique('users_login_key').on(table.login),
     unique('users_email_key').on(table.email),
+    foreignKey({
+      columns: [table.roleId],
+      foreignColumns: [roles.id],
+      name: 'users_role_id_fkey',
+    }),
   ],
 );
 
@@ -53,6 +68,9 @@ export const systemTemplates = pgTable('system_templates', {
   defaultGraphData: jsonb('default_graph_data').notNull(),
   isActive: boolean('is_active').notNull(),
 });
+
+export type Role = typeof roles.$inferSelect;
+export type NewRole = typeof roles.$inferInsert;
 
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
