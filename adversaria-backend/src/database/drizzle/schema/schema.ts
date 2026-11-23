@@ -9,8 +9,73 @@ import {
   jsonb,
   text,
   boolean,
+  date,
+  numeric,
 } from 'drizzle-orm/pg-core';
-import { sql } from 'drizzle-orm';
+
+export const zcycCurves = pgTable(
+  'zcyc_curves',
+  {
+    id: serial().primaryKey().notNull(),
+    curveDate: date().notNull(),
+    points: jsonb().notNull(),
+  },
+  (table) => [unique('zcyc_curves_curve_date_key').on(table.curveDate)],
+);
+
+export const assetQuotes = pgTable(
+  'asset_quotes',
+  {
+    id: serial().primaryKey().notNull(),
+    assetType: varchar({ length: 20 }).notNull(),
+    code: varchar({ length: 10 }).notNull(),
+    quoteDate: date().notNull(),
+    value: numeric({ precision: 12, scale: 4 }).notNull(),
+  },
+  (table) => [
+    unique('uq_asset_quotes_type_code_date').on(
+      table.assetType,
+      table.code,
+      table.quoteDate,
+    ),
+  ],
+);
+
+export const marketRates = pgTable(
+  'market_rates',
+  {
+    id: serial().primaryKey().notNull(),
+    rateType: varchar({ length: 30 }).notNull(),
+    termCategory: varchar({ length: 30 }).notNull(),
+    currency: varchar({ length: 10 }).notNull(),
+    periodDate: date().notNull(),
+    value: numeric({ precision: 8, scale: 4 }).notNull(),
+  },
+  (table) => [
+    unique('uq_market_rates_type_category_currency_date').on(
+      table.rateType,
+      table.termCategory,
+      table.currency,
+      table.periodDate,
+    ),
+  ],
+);
+
+export const macroIndicators = pgTable(
+  'macro_indicators',
+  {
+    id: serial().primaryKey().notNull(),
+    indicatorType: varchar({ length: 50 }).notNull(),
+    effectiveDate: date().notNull(),
+    value: numeric({ precision: 8, scale: 4 }).notNull(),
+  },
+  (table) => [
+    unique('uq_macro_indicators_type_date').on(
+      table.indicatorType,
+      table.effectiveDate,
+    ),
+  ],
+);
 
 export const roles = pgTable(
   'roles',
