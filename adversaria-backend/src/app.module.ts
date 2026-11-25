@@ -6,6 +6,7 @@ import { UsersModule } from './users/users.module.js';
 import { ScenariosModule } from './scenarios/scenarios.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ScheduleModule } from '@nestjs/schedule';
+import { MacroSyncModule } from './macro-sync/macro-sync.module.js';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { ScheduleModule } from '@nestjs/schedule';
     UsersModule,
     ScenariosModule,
     AuthModule,
+    MacroSyncModule,
   ],
   controllers: [AppController],
   providers: [AppService],

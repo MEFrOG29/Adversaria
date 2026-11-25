@@ -17,7 +17,7 @@ export const zcycCurves = pgTable(
   'zcyc_curves',
   {
     id: serial().primaryKey().notNull(),
-    curveDate: date().notNull(),
+    curveDate: date('curve_date').notNull(),
     points: jsonb().notNull(),
   },
   (table) => [unique('zcyc_curves_curve_date_key').on(table.curveDate)],
@@ -27,9 +27,9 @@ export const assetQuotes = pgTable(
   'asset_quotes',
   {
     id: serial().primaryKey().notNull(),
-    assetType: varchar({ length: 20 }).notNull(),
+    assetType: varchar('asset_type', { length: 20 }).notNull(),
     code: varchar({ length: 10 }).notNull(),
-    quoteDate: date().notNull(),
+    quoteDate: date('quote_date').notNull(),
     value: numeric({ precision: 12, scale: 4 }).notNull(),
   },
   (table) => [
@@ -45,10 +45,10 @@ export const marketRates = pgTable(
   'market_rates',
   {
     id: serial().primaryKey().notNull(),
-    rateType: varchar({ length: 30 }).notNull(),
-    termCategory: varchar({ length: 30 }).notNull(),
+    rateType: varchar('rate_type', { length: 30 }).notNull(),
+    termCategory: varchar('term_category', { length: 30 }).notNull(),
     currency: varchar({ length: 10 }).notNull(),
-    periodDate: date().notNull(),
+    periodDate: date('period_date').notNull(),
     value: numeric({ precision: 8, scale: 4 }).notNull(),
   },
   (table) => [
@@ -65,8 +65,8 @@ export const macroIndicators = pgTable(
   'macro_indicators',
   {
     id: serial().primaryKey().notNull(),
-    indicatorType: varchar({ length: 50 }).notNull(),
-    effectiveDate: date().notNull(),
+    indicatorType: varchar('indicator_type', { length: 50 }).notNull(),
+    effectiveDate: date('effective_date').notNull(),
     value: numeric({ precision: 8, scale: 4 }).notNull(),
   },
   (table) => [
