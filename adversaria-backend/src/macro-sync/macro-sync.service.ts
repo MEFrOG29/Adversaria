@@ -76,6 +76,7 @@ export class MacroSyncService {
 
         windowStart = new Date(effectiveEnd);
         windowStart.setUTCDate(windowStart.getUTCDate() + 1);
+        await new Promise((resolve) => setTimeout(resolve, 400));
       }
 
       await this.cleanupOlderThan10Years();
@@ -86,7 +87,8 @@ export class MacroSyncService {
     await this.syncCurrenciesRange(fromDate, toDate);
     await this.syncMetalsRange(fromDate, toDate);
     await this.syncKeyRateRange(fromDate, toDate);
-    // await this.
+    await this.syncZcycRange(fromDate, toDate);
+    await this.syncMarketRatesRange(fromDate, toDate);
   }
 
   async syncCurrenciesRange(fromDate: Date, toDate: Date): Promise<void> {
@@ -116,7 +118,6 @@ export class MacroSyncService {
 
   async syncKeyRateRange(fromDate: Date, toDate: Date): Promise<void> {
     const soapXml = await this.cbrClient.fetchKeyRateSoapXml(fromDate, toDate);
-    this.logger.debug(`Сырой ответ KeyRateXML: ${soapXml}`);
     const rows = this.cbrParser.parseKeyRateSoapXml(soapXml);
 
     await this.upsertMacroIndicators(rows);
@@ -138,10 +139,27 @@ export class MacroSyncService {
     const datasets: Array<{
       publicationId: number;
       datasetId: number;
+      measureId: number;
       rateType: 'deposit' | 'credit';
+      currency: 'RUB' | 'USD' | 'EUR' | 'CNY';
+      indicatorIds?: number[];
     }> = [
-      { publicationId: 14, datasetId: 37, rateType: 'deposit' },
-      { publicationId: 15, datasetId: 39, rateType: 'credit' },
+      {
+        publicationId: 14,
+        datasetId: 37,
+        measureId: 2,
+        rateType: 'credit',
+        currency: 'RUB',
+        indicatorIds: [27],
+      },
+      {
+        publicationId: 18,
+        datasetId: 38,
+        measureId: 2,
+        rateType: 'deposit',
+        currency: 'RUB',
+        indicatorIds: [37],
+      },
     ];
 
     const allRows: ParsedMarketRatesRow[] = [];
@@ -150,13 +168,16 @@ export class MacroSyncService {
       const jsonText = await this.cbrClient.fetchMarketRatesJson(
         ds.publicationId,
         ds.datasetId,
+        ds.measureId,
         fromYear,
         toYear,
       );
-      this.logger.debug(
-        `Ответ dataservice (pub=${ds.publicationId}, ds=${ds.datasetId}): ${jsonText.slice(0, 600)}`,
+      const parsed = this.cbrParser.parseMarketRatesJson(
+        jsonText,
+        ds.rateType,
+        ds.currency,
+        ds.indicatorIds,
       );
-      const parsed = this.cbrParser.parseMarketRatesJson(jsonText, ds.rateType);
       allRows.push(...parsed);
     }
 
@@ -232,7 +253,15 @@ export class MacroSyncService {
   private async upsertMarketRates(rows: ParsedMarketRatesRow[]): Promise<void> {
     if (!rows.length) return;
 
-    for (const chunk of this.chunkArray(rows, BATCH_SIZE)) {
+    // Гарантируем уникальность по (rateType, termCategory, currency, periodDate) внутри одного INSERT
+    const uniqueMap = new Map<string, ParsedMarketRatesRow>();
+    for (const row of rows) {
+      const key = `${row.rateType}|${row.termCategory}|${row.currency}|${row.periodDate}`;
+      uniqueMap.set(key, row);
+    }
+    const uniqueRows = [...uniqueMap.values()];
+
+    for (const chunk of this.chunkArray(uniqueRows, BATCH_SIZE)) {
       await this.db
         .insert(marketRates)
         .values(chunk)

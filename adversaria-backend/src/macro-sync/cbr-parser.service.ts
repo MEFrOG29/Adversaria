@@ -34,6 +34,20 @@ const METALL_CODE_MAP: Record<string, string> = {
   '4': 'PD',
 };
 
+const MARKET_TERM_MAP: Record<number, string> = {
+  1: 'demand',
+  2: 'up_to_30d_inc_demand',
+  3: 'up_to_30d',
+  4: '31_to_90d',
+  5: '91_to_180d',
+  6: '181d_to_1y',
+  7: 'up_to_1y_inc_demand',
+  8: 'up_to_1y',
+  9: '1y_to_3y',
+  10: 'over_3y',
+  11: 'over_1y',
+};
+
 @Injectable()
 export class CbrParserService {
   private readonly logger = new Logger(CbrParserService.name);
@@ -273,6 +287,7 @@ export class CbrParserService {
     jsonText: string,
     rateType: 'deposit' | 'credit',
     defaultCurrency = 'RUB',
+    allowedIndicatorIds?: number[], // Например [27] для физлиц, чтобы не смешивать с юрлицами [25]
   ): ParsedMarketRatesRow[] {
     let payload: any;
 
@@ -283,22 +298,23 @@ export class CbrParserService {
       return [];
     }
 
-    const elementNames = new Map<number, string>();
-    const elements = this.ensureArray(
-      payload?.headerData?.elements ?? payload?.elements,
-    );
-    for (const el of elements) {
-      if (el?.id !== undefined && el?.name) {
-        elementNames.set(Number(el.id), String(el.name));
-      }
-    }
-
     const rows = this.ensureArray(payload?.RawData);
     const result: ParsedMarketRatesRow[] = [];
 
     for (const row of rows) {
-      const rawDate = row?.dt;
-      const rawVal = row?.obs_val;
+      if (row?.unit_id !== undefined && Number(row.unit_id) !== 1) {
+        continue;
+      }
+
+      if (
+        allowedIndicatorIds?.length &&
+        !allowedIndicatorIds.includes(Number(row?.indicator_id))
+      ) {
+        continue;
+      }
+
+      const rawDate = row?.date ?? row?.dt;
+      const rawVal = row?.value ?? row?.obs_val;
 
       if (!rawDate || rawVal === undefined || rawVal === null) {
         continue;
@@ -311,17 +327,15 @@ export class CbrParserService {
         continue;
       }
 
-      const elementName = elementNames.get(Number(row?.element_id)) ?? '';
-      const termCategory = this.normalizeTermCategory(elementName);
-
-      if (!termCategory) {
-        continue;
-      }
+      const measure2Id = row?.measure_2_id;
+      const termCategory =
+        MARKET_TERM_MAP[measure2Id] ??
+        (Number.isFinite(measure2Id) ? `term_${measure2Id}` : 'all');
 
       result.push({
         rateType,
         termCategory,
-        currency: this.detectCurrency(elementName, defaultCurrency),
+        currency: defaultCurrency,
         periodDate,
         value: rate.toFixed(4),
       });
