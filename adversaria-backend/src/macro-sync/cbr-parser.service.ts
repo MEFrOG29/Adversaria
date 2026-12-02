@@ -1,6 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { XMLParser } from 'fast-xml-parser';
 
+export interface ParsedMacroIndicatorRow {
+  indicatorType: 'key_rate' | 'inflation';
+  effectiveDate: string;
+  value: string;
+}
+
 export interface ParsedAssetQuoteRow {
   assetType: 'currency' | 'metall';
   code: string;
@@ -8,10 +14,17 @@ export interface ParsedAssetQuoteRow {
   value: string;
 }
 
-export interface ParsedMacroIndicatorRow {
-  indicatorType: 'key_rate' | 'inflation';
-  effectiveDate: string;
+export interface ParsedMarketRatesRow {
+  rateType: 'deposit' | 'credit' | string;
+  termCategory: string;
+  currency: 'RUB' | 'USD' | 'EUR' | 'CNY' | string;
+  periodDate: string;
   value: string;
+}
+
+export interface ParsedZcycCurvesRow {
+  curveDate: string;
+  points: Record<string, number>;
 }
 
 const METALL_CODE_MAP: Record<string, string> = {
@@ -73,6 +86,55 @@ export class CbrParserService {
     return result;
   }
 
+  parseDailyCurrencyXml(xml: string): ParsedAssetQuoteRow[] {
+    const parsed = this.xmlParser.parse(xml);
+    const valCurs = parsed?.ValCurs;
+
+    const rawDate = valCurs?.['@_Date'];
+    const quoteDate = rawDate ? this.parseCbrDateToIso(String(rawDate)) : null;
+
+    if (!quoteDate) {
+      this.logger.warn('Не удалось определить дату в ежедневном XML валют');
+      return [];
+    }
+
+    const valutes = this.ensureArray(valCurs?.Valute);
+    const result: ParsedAssetQuoteRow[] = [];
+
+    for (const valute of valutes) {
+      const charCode = String(valute?.CharCode ?? '')
+        .trim()
+        .toUpperCase();
+      const rawNominal = valute?.Nominal;
+      const rawValue = valute?.Value;
+
+      if (!charCode || !rawValue) {
+        continue;
+      }
+
+      const nominal = this.parseDecimal(String(rawNominal ?? '1'));
+      const value = this.parseDecimal(String(rawValue));
+
+      if (nominal === null || value === null || nominal === 0) {
+        this.logger.warn(
+          `Пропущена некорректная запись валюты ${charCode}: ${JSON.stringify(valute)}`,
+        );
+        continue;
+      }
+
+      const unitPrice = value / nominal;
+
+      result.push({
+        assetType: 'currency',
+        code: charCode,
+        quoteDate,
+        value: unitPrice.toFixed(4),
+      });
+    }
+
+    return result;
+  }
+
   parseMetallXml(xml: string): ParsedAssetQuoteRow[] {
     const parsed = this.xmlParser.parse(xml);
     const records = this.ensureArray(parsed?.Metall?.Record);
@@ -117,7 +179,7 @@ export class CbrParserService {
     const result: ParsedMacroIndicatorRow[] = [];
 
     for (const item of items) {
-      const rawDate = item?.T;
+      const rawDate = item?.DT ?? item?.T;
       const rawRate = item?.Rate;
 
       if (!rawDate || rawRate === undefined) {
@@ -137,6 +199,130 @@ export class CbrParserService {
       result.push({
         indicatorType: 'key_rate',
         effectiveDate,
+        value: rate.toFixed(4),
+      });
+    }
+
+    return result;
+  }
+
+  parseZcycHtml(html: string): ParsedZcycCurvesRow[] {
+    const tableMatch = html.match(
+      /<table[^>]*class="[^"]*\bdata\b[^"]*"[^>]*>([\s\S]*?)<\/table>/i,
+    );
+    if (!tableMatch) {
+      this.logger.warn(
+        'Таблица КБД (<table class="data">) не найдена в ответе ЦБ',
+      );
+      return [];
+    }
+
+    const trMatches = [
+      ...tableMatch[1].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi),
+    ];
+    if (trMatches.length < 3) {
+      return [];
+    }
+
+    // 1. Читаем сроки из Строки 1 (индекс 1), так как в Строке 0 общий заголовок с rowspan="2"
+    const tenors = [
+      ...trMatches[1][1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi),
+    ].map((m) => {
+      const raw = m[1]
+        .replace(/<[^>]+>/g, '')
+        .replace(',', '.')
+        .trim();
+      const num = Number(raw);
+      return !Number.isNaN(num) && num > 0 ? String(num) : '';
+    });
+
+    const result: ParsedZcycCurvesRow[] = [];
+
+    // 2. Читаем данные начиная со Строки 2 (индекс 2)
+    for (let i = 2; i < trMatches.length; i++) {
+      const cells = [
+        ...trMatches[i][1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi),
+      ].map((m) => m[1].replace(/<[^>]+>/g, '').trim());
+
+      if (cells.length < 2) continue;
+
+      const curveDate = this.parseCbrDateToIso(cells[0]);
+      if (!curveDate) continue;
+
+      const points: Record<string, number> = {};
+
+      // cells[0] — дата, поэтому доходности начинаются с cells[1], а в массиве tenors им соответствует индекс col - 1
+      for (let col = 1; col < cells.length; col++) {
+        const tenor = tenors[col - 1];
+        const val = this.parseDecimal(cells[col]);
+
+        if (tenor && val !== null) {
+          points[tenor] = val;
+        }
+      }
+
+      if (Object.keys(points).length > 0) {
+        result.push({ curveDate, points });
+      }
+    }
+
+    return result;
+  }
+
+  parseMarketRatesJson(
+    jsonText: string,
+    rateType: 'deposit' | 'credit',
+    defaultCurrency = 'RUB',
+  ): ParsedMarketRatesRow[] {
+    let payload: any;
+
+    try {
+      payload = JSON.parse(jsonText);
+    } catch (error) {
+      this.logger.error('Не удалось распарсить JSON ставок ЦБ', error);
+      return [];
+    }
+
+    const elementNames = new Map<number, string>();
+    const elements = this.ensureArray(
+      payload?.headerData?.elements ?? payload?.elements,
+    );
+    for (const el of elements) {
+      if (el?.id !== undefined && el?.name) {
+        elementNames.set(Number(el.id), String(el.name));
+      }
+    }
+
+    const rows = this.ensureArray(payload?.RawData);
+    const result: ParsedMarketRatesRow[] = [];
+
+    for (const row of rows) {
+      const rawDate = row?.dt;
+      const rawVal = row?.obs_val;
+
+      if (!rawDate || rawVal === undefined || rawVal === null) {
+        continue;
+      }
+
+      const periodDate = this.parseIsoOrCbrDate(String(rawDate));
+      const rate = this.parseDecimal(String(rawVal));
+
+      if (!periodDate || rate === null) {
+        continue;
+      }
+
+      const elementName = elementNames.get(Number(row?.element_id)) ?? '';
+      const termCategory = this.normalizeTermCategory(elementName);
+
+      if (!termCategory) {
+        continue;
+      }
+
+      result.push({
+        rateType,
+        termCategory,
+        currency: this.detectCurrency(elementName, defaultCurrency),
+        periodDate,
         value: rate.toFixed(4),
       });
     }
@@ -189,5 +375,33 @@ export class CbrParserService {
     }
 
     return null;
+  }
+
+  private normalizeTermCategory(rawName: string): string | null {
+    const lower = rawName.toLowerCase();
+
+    if (lower.includes('объем') || lower.includes('оборот')) {
+      return null;
+    }
+
+    if (lower.includes('до востребования')) return 'demand';
+    if (lower.includes('до 30 дней')) return 'up_to_30d';
+    if (lower.includes('от 31 до 90')) return '31_to_90d';
+    if (lower.includes('от 91 до 180')) return '91_to_180d';
+    if (lower.includes('от 181 дня до 1 года')) return '181d_to_1y';
+    if (lower.includes('до 1 года')) return 'up_to_1y';
+    if (lower.includes('свыше 1 года')) return 'over_1y';
+    if (lower.includes('свыше 3 лет')) return 'over_3y';
+
+    return rawName ? rawName.slice(0, 30) : 'all';
+  }
+
+  private detectCurrency(rawName: string, fallback: string): string {
+    const lower = rawName.toLowerCase();
+    if (lower.includes('доллар') || lower.includes('usd')) return 'USD';
+    if (lower.includes('евро') || lower.includes('eur')) return 'EUR';
+    if (lower.includes('юан') || lower.includes('cny')) return 'CNY';
+    if (lower.includes('рубл') || lower.includes('rub')) return 'RUB';
+    return fallback;
   }
 }

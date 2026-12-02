@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { access } from 'fs';
 
 export type CbrCharset = 'utf-8' | 'windows-1251';
 
@@ -22,11 +23,15 @@ export class CbrClientService {
     dynamicCurrencyXml: 'https://www.cbr.ru/scripts/XML_dynamic.asp',
     metallXml: 'https://www.cbr.ru/scripts/xml_metall.asp',
     dailyInfoSoap: 'https://www.cbr.ru/DailyInfoWebServ/DailyInfo.asmx',
+    secInfoSoap: 'https://www.cbr.ru/secinfo/secinfo.asmx',
+    dataServiceRest: 'https://cbr.ru/dataservice/data',
+    zcycBaseUrl: 'https://www.cbr.ru/hd_base/zcyc_params/',
   } as const;
 
   private readonly soapNamespaces = {
     web: 'http://web.cbr.ru/',
     keyRateAction: 'http://web.cbr.ru/KeyRateXML',
+    zcycAction: 'http://cbr.ru',
   } as const;
 
   async fetchDailyCurrencyXml(date?: Date): Promise<string> {
@@ -95,6 +100,49 @@ export class CbrClientService {
     });
   }
 
+  async fetchZcycHtml(fromDate: Date, toDate: Date): Promise<string> {
+    const url = new URL(this.urls.zcycBaseUrl);
+    url.searchParams.set('UniDbQuery.Posted', 'True');
+    url.searchParams.set('UniDbQuery.From', this.formatDotDate(fromDate));
+    url.searchParams.set('UniDbQuery.To', this.formatDotDate(toDate));
+
+    return this.requestText(url.toString(), {
+      method: 'GET',
+      charset: 'utf-8',
+      headers: {
+        Accept: 'text/html,application/xhtml+xml,*/*',
+      },
+    });
+  }
+
+  async fetchMarketRatesJson(
+    publicationId: number,
+    datasetId: number,
+    fromYear: number,
+    toYear: number,
+  ): Promise<string> {
+    const url = new URL(this.urls.dataServiceRest);
+    url.searchParams.set('y1', String(fromYear));
+    url.searchParams.set('y2', String(toYear));
+    url.searchParams.set('publicationId', String(publicationId));
+    url.searchParams.set('datasetId', String(datasetId));
+
+    return this.requestText(url.toString(), {
+      method: 'GET',
+      charset: 'utf-8',
+      headers: {
+        Accept: 'application/json',
+      },
+    });
+  }
+
+  private formatDotDate(date: Date): string {
+    const day = String(date.getUTCDate()).padStart(2, '0');
+    const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const year = date.getUTCFullYear();
+    return `${day}.${month}.${year}`;
+  }
+
   private async requestText(
     url: string,
     params: FetchRequestOptions & {
@@ -123,6 +171,10 @@ export class CbrClientService {
           body: params.body,
         });
         if (!response.ok) {
+          const errText = await response.text();
+          this.logger.error(
+            `Ответ ЦБ при ошибке ${response.status}: ${errText}`,
+          );
           const isRetryableStatus =
             response.status === 429 || response.status === 500;
           const error = new Error(

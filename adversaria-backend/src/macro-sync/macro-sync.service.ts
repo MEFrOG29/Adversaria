@@ -13,8 +13,10 @@ import {
 import { CbrClientService } from './cbr-client.service.js';
 import {
   CbrParserService,
+  ParsedMarketRatesRow,
   type ParsedAssetQuoteRow,
   type ParsedMacroIndicatorRow,
+  type ParsedZcycCurvesRow,
 } from './cbr-parser.service.js';
 
 const CURRENCY_CODES: Array<{ cbrId: string; code: string }> = [
@@ -84,12 +86,10 @@ export class MacroSyncService {
     await this.syncCurrenciesRange(fromDate, toDate);
     await this.syncMetalsRange(fromDate, toDate);
     await this.syncKeyRateRange(fromDate, toDate);
+    // await this.
   }
 
-  private async syncCurrenciesRange(
-    fromDate: Date,
-    toDate: Date,
-  ): Promise<void> {
+  async syncCurrenciesRange(fromDate: Date, toDate: Date): Promise<void> {
     const allRows: ParsedAssetQuoteRow[] = [];
 
     for (const { cbrId, code } of CURRENCY_CODES) {
@@ -106,7 +106,7 @@ export class MacroSyncService {
     this.logger.log(`Валюты синхронизированы: ${allRows.length} записей`);
   }
 
-  private async syncMetalsRange(fromDate: Date, toDate: Date): Promise<void> {
+  async syncMetalsRange(fromDate: Date, toDate: Date): Promise<void> {
     const xml = await this.cbrClient.fetchMetallXml(fromDate, toDate);
     const rows = this.cbrParser.parseMetallXml(xml);
 
@@ -114,12 +114,62 @@ export class MacroSyncService {
     this.logger.log(`Драгметаллы синхронизированы: ${rows.length} записей`);
   }
 
-  private async syncKeyRateRange(fromDate: Date, toDate: Date): Promise<void> {
+  async syncKeyRateRange(fromDate: Date, toDate: Date): Promise<void> {
     const soapXml = await this.cbrClient.fetchKeyRateSoapXml(fromDate, toDate);
+    this.logger.debug(`Сырой ответ KeyRateXML: ${soapXml}`);
     const rows = this.cbrParser.parseKeyRateSoapXml(soapXml);
 
     await this.upsertMacroIndicators(rows);
     this.logger.log(`Ключевая ставка синхронизирована: ${rows.length} записей`);
+  }
+
+  async syncZcycRange(fromDate: Date, toDate: Date): Promise<void> {
+    const soapXml = await this.cbrClient.fetchZcycHtml(fromDate, toDate);
+    const rows = this.cbrParser.parseZcycHtml(soapXml);
+
+    await this.upsertZcycCurves(rows);
+    this.logger.log(`Кривая КБД синхронизирована: ${rows.length} записей`);
+  }
+
+  async syncMarketRatesRange(fromDate: Date, toDate: Date): Promise<void> {
+    const fromYear = fromDate.getUTCFullYear();
+    const toYear = toDate.getUTCFullYear();
+
+    const datasets: Array<{
+      publicationId: number;
+      datasetId: number;
+      rateType: 'deposit' | 'credit';
+    }> = [
+      { publicationId: 14, datasetId: 37, rateType: 'deposit' },
+      { publicationId: 15, datasetId: 39, rateType: 'credit' },
+    ];
+
+    const allRows: ParsedMarketRatesRow[] = [];
+
+    for (const ds of datasets) {
+      const jsonText = await this.cbrClient.fetchMarketRatesJson(
+        ds.publicationId,
+        ds.datasetId,
+        fromYear,
+        toYear,
+      );
+      this.logger.debug(
+        `Ответ dataservice (pub=${ds.publicationId}, ds=${ds.datasetId}): ${jsonText.slice(0, 600)}`,
+      );
+      const parsed = this.cbrParser.parseMarketRatesJson(jsonText, ds.rateType);
+      allRows.push(...parsed);
+    }
+
+    const fromIso = this.toIsoDate(fromDate);
+    const toIso = this.toIsoDate(toDate);
+    const filtered = allRows.filter(
+      (r) => r.periodDate >= fromIso && r.periodDate <= toIso,
+    );
+
+    await this.upsertMarketRates(filtered);
+    this.logger.log(
+      `Рыночные ставки синхронизированны: ${filtered.length} записей`,
+    );
   }
 
   private async upsertAssetQuotes(rows: ParsedAssetQuoteRow[]): Promise<void> {
@@ -155,6 +205,43 @@ export class MacroSyncService {
           target: [
             macroIndicators.indicatorType,
             macroIndicators.effectiveDate,
+          ],
+          set: {
+            value: sql`excluded.value`,
+          },
+        });
+    }
+  }
+
+  private async upsertZcycCurves(rows: ParsedZcycCurvesRow[]): Promise<void> {
+    if (!rows.length) return;
+
+    for (const chunk of this.chunkArray(rows, BATCH_SIZE)) {
+      await this.db
+        .insert(zcycCurves)
+        .values(chunk)
+        .onConflictDoUpdate({
+          target: [zcycCurves.curveDate],
+          set: {
+            points: sql`excluded.points`,
+          },
+        });
+    }
+  }
+
+  private async upsertMarketRates(rows: ParsedMarketRatesRow[]): Promise<void> {
+    if (!rows.length) return;
+
+    for (const chunk of this.chunkArray(rows, BATCH_SIZE)) {
+      await this.db
+        .insert(marketRates)
+        .values(chunk)
+        .onConflictDoUpdate({
+          target: [
+            marketRates.rateType,
+            marketRates.termCategory,
+            marketRates.currency,
+            marketRates.periodDate,
           ],
           set: {
             value: sql`excluded.value`,
