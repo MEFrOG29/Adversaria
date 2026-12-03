@@ -25,6 +25,7 @@ export class CbrClientService {
     secInfoSoap: 'https://www.cbr.ru/secinfo/secinfo.asmx',
     dataServiceRest: 'https://cbr.ru/dataservice/dataEx',
     zcycBaseUrl: 'https://www.cbr.ru/hd_base/zcyc_params/',
+    inflationBaseUrl: 'https://www.cbr.ru/hd_base/infl/',
   } as const;
 
   private readonly soapNamespaces = {
@@ -95,6 +96,21 @@ export class CbrClientService {
         SOAPAction: `"${this.soapNamespaces.keyRateAction}"`,
       },
       body: soapEnvelope,
+    });
+  }
+
+  async fetchInflationHtml(fromDate: Date, toDate: Date): Promise<string> {
+    const url = new URL(this.urls.inflationBaseUrl);
+    url.searchParams.set('UniDbQuery.Posted', 'True');
+    url.searchParams.set('UniDbQuery.From', this.formatDotDate(fromDate));
+    url.searchParams.set('UniDbQuery.To', this.formatDotDate(toDate));
+
+    return this.requestText(url.toString(), {
+      method: 'GET',
+      charset: 'utf-8',
+      headers: {
+        Accept: 'text/html,application/xhtml+xml,*/*',
+      },
     });
   }
 

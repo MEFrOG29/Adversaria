@@ -80,7 +80,7 @@ export const macroIndicators = pgTable(
 export const roles = pgTable(
   'roles',
   {
-    id: serial().primaryKey().notNull(),
+    id: serial().primaryKey(),
     name: varchar({ length: 30 }).notNull(),
   },
   (table) => [unique('roles_name_key').on(table.name)],

@@ -220,6 +220,46 @@ export class CbrParserService {
     return result;
   }
 
+  parseInflationHtml(html: string): ParsedMacroIndicatorRow[] {
+    const tableMatch = html.match(
+      /<table[^>]*class="[^"]*\bdata\b[^"]*"[^>]*>([\s\S]*?)<\/table>/i,
+    );
+    if (!tableMatch) {
+      this.logger.warn('Таблица инфляции (<table class="data">) не найдена');
+      return [];
+    }
+
+    const trMatches = [
+      ...tableMatch[1].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi),
+    ];
+    const result: ParsedMacroIndicatorRow[] = [];
+
+    for (let i = 1; i < trMatches.length; i++) {
+      const cells = [
+        ...trMatches[i][1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi),
+      ].map((m) => m[1].replace(/<[^>]+>/g, '').trim());
+
+      if (cells.length < 3) continue;
+
+      const monthMatch = cells[0].match(/^(\d{2})\.(\d{4})$/);
+      if (!monthMatch) continue;
+
+      const [, month, year] = monthMatch;
+      const effectiveDate = `${year}-${month}-01`;
+
+      const inflation = this.parseDecimal(cells[2]);
+      if (inflation === null) continue;
+
+      result.push({
+        indicatorType: 'inflation',
+        effectiveDate,
+        value: inflation.toFixed(4),
+      });
+    }
+
+    return result;
+  }
+
   parseZcycHtml(html: string): ParsedZcycCurvesRow[] {
     const tableMatch = html.match(
       /<table[^>]*class="[^"]*\bdata\b[^"]*"[^>]*>([\s\S]*?)<\/table>/i,
@@ -238,7 +278,6 @@ export class CbrParserService {
       return [];
     }
 
-    // 1. Читаем сроки из Строки 1 (индекс 1), так как в Строке 0 общий заголовок с rowspan="2"
     const tenors = [
       ...trMatches[1][1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi),
     ].map((m) => {
@@ -252,7 +291,6 @@ export class CbrParserService {
 
     const result: ParsedZcycCurvesRow[] = [];
 
-    // 2. Читаем данные начиная со Строки 2 (индекс 2)
     for (let i = 2; i < trMatches.length; i++) {
       const cells = [
         ...trMatches[i][1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi),
@@ -265,7 +303,6 @@ export class CbrParserService {
 
       const points: Record<string, number> = {};
 
-      // cells[0] — дата, поэтому доходности начинаются с cells[1], а в массиве tenors им соответствует индекс col - 1
       for (let col = 1; col < cells.length; col++) {
         const tenor = tenors[col - 1];
         const val = this.parseDecimal(cells[col]);
@@ -287,7 +324,7 @@ export class CbrParserService {
     jsonText: string,
     rateType: 'deposit' | 'credit',
     defaultCurrency = 'RUB',
-    allowedIndicatorIds?: number[], // Например [27] для физлиц, чтобы не смешивать с юрлицами [25]
+    allowedIndicatorIds?: number[],
   ): ParsedMarketRatesRow[] {
     let payload: any;
 
@@ -389,33 +426,5 @@ export class CbrParserService {
     }
 
     return null;
-  }
-
-  private normalizeTermCategory(rawName: string): string | null {
-    const lower = rawName.toLowerCase();
-
-    if (lower.includes('объем') || lower.includes('оборот')) {
-      return null;
-    }
-
-    if (lower.includes('до востребования')) return 'demand';
-    if (lower.includes('до 30 дней')) return 'up_to_30d';
-    if (lower.includes('от 31 до 90')) return '31_to_90d';
-    if (lower.includes('от 91 до 180')) return '91_to_180d';
-    if (lower.includes('от 181 дня до 1 года')) return '181d_to_1y';
-    if (lower.includes('до 1 года')) return 'up_to_1y';
-    if (lower.includes('свыше 1 года')) return 'over_1y';
-    if (lower.includes('свыше 3 лет')) return 'over_3y';
-
-    return rawName ? rawName.slice(0, 30) : 'all';
-  }
-
-  private detectCurrency(rawName: string, fallback: string): string {
-    const lower = rawName.toLowerCase();
-    if (lower.includes('доллар') || lower.includes('usd')) return 'USD';
-    if (lower.includes('евро') || lower.includes('eur')) return 'EUR';
-    if (lower.includes('юан') || lower.includes('cny')) return 'CNY';
-    if (lower.includes('рубл') || lower.includes('rub')) return 'RUB';
-    return fallback;
   }
 }

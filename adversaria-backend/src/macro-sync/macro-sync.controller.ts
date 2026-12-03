@@ -26,6 +26,15 @@ export class MacroSyncController {
     return { ok: true, table: 'macro_indicators' };
   }
 
+  @Post('inflation')
+  async syncInflation(@Query('days') days?: string) {
+    const effectiveDays = days ?? '60';
+    const { fromDate, toDate } = this.resolveDateRange(effectiveDays);
+
+    await this.macroSyncService.syncInflationRange(fromDate, toDate);
+    return { ok: true, table: 'macro_indicators (inflation)' };
+  }
+
   @Post('zcyc')
   async syncZcyc(@Query('days') days?: string) {
     const { fromDate, toDate } = this.resolveDateRange(days);

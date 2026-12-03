@@ -1,4 +1,3 @@
-// src/macro-sync/macro-sync.service.ts
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { lt, sql } from 'drizzle-orm';
@@ -87,6 +86,7 @@ export class MacroSyncService {
     await this.syncCurrenciesRange(fromDate, toDate);
     await this.syncMetalsRange(fromDate, toDate);
     await this.syncKeyRateRange(fromDate, toDate);
+    await this.syncInflationRange(fromDate, toDate);
     await this.syncZcycRange(fromDate, toDate);
     await this.syncMarketRatesRange(fromDate, toDate);
   }
@@ -122,6 +122,14 @@ export class MacroSyncService {
 
     await this.upsertMacroIndicators(rows);
     this.logger.log(`Ключевая ставка синхронизирована: ${rows.length} записей`);
+  }
+
+  async syncInflationRange(fromDate: Date, toDate: Date): Promise<void> {
+    const html = await this.cbrClient.fetchInflationHtml(fromDate, toDate);
+    const rows = this.cbrParser.parseInflationHtml(html);
+
+    await this.upsertMacroIndicators(rows);
+    this.logger.log(`Инфляция синхронизирована: ${rows.length} записей`);
   }
 
   async syncZcycRange(fromDate: Date, toDate: Date): Promise<void> {
@@ -253,7 +261,6 @@ export class MacroSyncService {
   private async upsertMarketRates(rows: ParsedMarketRatesRow[]): Promise<void> {
     if (!rows.length) return;
 
-    // Гарантируем уникальность по (rateType, termCategory, currency, periodDate) внутри одного INSERT
     const uniqueMap = new Map<string, ParsedMarketRatesRow>();
     for (const row of rows) {
       const key = `${row.rateType}|${row.termCategory}|${row.currency}|${row.periodDate}`;
