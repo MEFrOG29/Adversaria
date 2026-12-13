@@ -30,21 +30,17 @@ class GraphEdgeDto {
 
 class GraphDataDto {
   @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => GraphNodeDto)
-  nodes: GraphNodeDto[];
+  nodes: Record<string, unknown>[];
 
   @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => GraphEdgeDto)
-  edges: GraphEdgeDto[];
+  edges: Record<string, unknown>[];
 }
 
 export class CreateScenarioDto {
   @IsString()
   @IsNotEmpty()
-  @Length(3, 100, {
-    message: 'Название графа должно быть от 3 до 100 символов',
+  @Length(1, 100, {
+    message: 'Название графа должно быть от 1 до 100 символов',
   })
   title: string;
 

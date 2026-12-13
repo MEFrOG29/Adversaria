@@ -1,14 +1,18 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Post,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import type { Response } from 'express';
+import { CurrentUser } from './decorators/current-user.decorator.js';
+import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 
 @Controller('auth')
 export class AuthController {
@@ -30,6 +34,18 @@ export class AuthController {
     });
 
     return { success: true };
+  }
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  getProfile(
+    @CurrentUser() user: { id: number; login: string; email: string },
+  ) {
+    return {
+      id: user.id,
+      login: user.login,
+      email: user.email,
+    };
   }
 
   @Post('logout')

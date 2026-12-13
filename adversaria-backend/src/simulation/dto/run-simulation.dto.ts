@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   Min,
+  Max,
   ValidateNested,
 } from 'class-validator';
 
@@ -220,6 +221,10 @@ export class CreditItemDto {
   @IsInt()
   @Min(0)
   remainingStudyMonths?: number;
+
+  @IsOptional()
+  @IsDateString()
+  startDate?: string;
 }
 
 export class GoalItemDto {
@@ -241,7 +246,8 @@ export class GoalItemDto {
 
 export class RunSimulationDto {
   @IsInt()
-  @Min(1)
+  @Min(6)
+  @Max(120)
   horizonMonths!: number;
 
   @IsOptional()

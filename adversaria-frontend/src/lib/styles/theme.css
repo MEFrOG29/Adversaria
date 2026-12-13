@@ -25,12 +25,18 @@
   --grid-dot: rgba(189, 189, 189, 0.16);
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+
   background: var(--bg-canvas);
   color: var(--text-primary);
   font-family:

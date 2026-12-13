@@ -411,7 +411,16 @@ export class SimulationService {
             ? remainingPrincipal / credit.termMonths
             : 0;
 
-      for (let m = 0; m < months && m < credit.termMonths; m++) {
+      const startMonthIdx = Math.max(
+        0,
+        this.dateToMonthIndex(credit.startDate, now) ?? 0,
+      );
+
+      for (
+        let m = startMonthIdx;
+        m < months && m - startMonthIdx < credit.termMonths;
+        m++
+      ) {
         if (remainingPrincipal <= 0) break;
 
         if (credit.schedule === AmortizationSchedule.DIFFERENTIATED) {

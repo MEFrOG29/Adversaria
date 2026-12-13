@@ -27,7 +27,7 @@ export class AuthService {
       throw new UnauthorizedException('Неверный логин/email или пароль');
     }
 
-    const payload = { sub: user.id, email: user.email };
+    const payload = { sub: user.id, login: user.login, email: user.email };
 
     return {
       accessToken: await this.jwtService.signAsync(payload),

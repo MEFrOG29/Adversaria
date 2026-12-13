@@ -18,11 +18,11 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 
 @Controller('scenarios')
+@UseGuards(JwtAuthGuard)
 export class ScenariosController {
   constructor(private readonly scenariosService: ScenariosService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard)
   async create(
     @CurrentUser('id') userId: number,
     @Body() createScenarioDto: CreateScenarioDto,
@@ -31,25 +31,35 @@ export class ScenariosController {
   }
 
   @Get(':id')
-  async findOne(@Param('id', ParseIntPipe) id: number) {
-    return await this.scenariosService.findOne(id);
+  async findOne(
+    @CurrentUser('id') userId: number,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return await this.scenariosService.findOne(id, userId);
   }
 
   @Get()
-  async findAll(@Query() query: FindScenariosQueryDto) {
-    return await this.scenariosService.findAll(query);
+  async findAll(
+    @CurrentUser('id') userId: number,
+    @Query() query: FindScenariosQueryDto,
+  ) {
+    return await this.scenariosService.findAll(userId, query);
   }
 
   @Patch(':id')
   async update(
+    @CurrentUser('id') userId: number,
     @Param('id', ParseIntPipe) id: number,
     @Body() updateScenarioDto: UpdateScenarioDto,
   ) {
-    return await this.scenariosService.update(id, updateScenarioDto);
+    return await this.scenariosService.update(id, userId, updateScenarioDto);
   }
 
   @Delete(':id')
-  async remove(@Param('id', ParseIntPipe) id: number) {
-    return await this.scenariosService.remove(id);
+  async remove(
+    @CurrentUser('id') userId: number,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return await this.scenariosService.remove(id, userId);
   }
 }

@@ -1,0 +1,12 @@
+<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+<mask id="mask0_5_265" style="mask-type:luminance" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16">
+<path d="M0 4.673e-05H16V16H0V4.673e-05Z" fill="white"/>
+</mask>
+<g mask="url(#mask0_5_265)">
+<path d="M3.31249 3.31252H15.5312L13.6562 9.875H5.18749" stroke-width="0.937497" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" stroke="black"/>
+<path d="M7.0625 14.0938C7.32138 14.0938 7.53125 13.8839 7.53125 13.625C7.53125 13.3661 7.32138 13.1562 7.0625 13.1562C6.80362 13.1562 6.59375 13.3661 6.59375 13.625C6.59375 13.8839 6.80362 14.0938 7.0625 14.0938Z" fill="black"/>
+<path d="M11.7812 14.0938C12.0401 14.0938 12.25 13.8839 12.25 13.625C12.25 13.3661 12.0401 13.1562 11.7812 13.1562C11.5224 13.1562 11.3125 13.3661 11.3125 13.625C11.3125 13.8839 11.5224 14.0938 11.7812 14.0938Z" fill="black"/>
+<path d="M13.6562 11.75H5.76689C5.06999 11.75 4.61671 11.0166 4.92836 10.3932L5.18748 9.87501" stroke-width="0.937497" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" stroke="black"/>
+<path d="M0.46875 1.43752H2.7769C3.57505 4.23155 5.18749 9.875 5.18749 9.875" stroke-width="0.937497" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" stroke="black"/>
+</g>
+</svg>

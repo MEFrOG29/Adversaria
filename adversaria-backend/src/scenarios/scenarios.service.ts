@@ -8,7 +8,7 @@ import {
 import * as schema from '../database/drizzle/schema/index.js';
 import { CreateScenarioDto } from './dto/create-scenario.dto.js';
 import { FindScenariosQueryDto } from './dto/find-scenarios-query.dto.js';
-import { eq, ilike, or } from 'drizzle-orm';
+import { and, eq, ilike, or } from 'drizzle-orm';
 import { UpdateScenarioDto } from './dto/update-scenario.dto.js';
 
 @Injectable()
@@ -32,29 +32,30 @@ export class ScenariosService {
     return newScenario;
   }
 
-  async findAll(query: FindScenariosQueryDto): Promise<Scenario[]> {
-    const { page = 1, limit = 10, search } = query;
+  async findAll(
+    userId: number,
+    query: FindScenariosQueryDto,
+  ): Promise<Scenario[]> {
+    const { page = 1, limit = 50, search } = query;
     const offset = (page - 1) * limit;
 
     const whereCondition = search
-      ? or(ilike(scenarios.title, `%${search}%`))
-      : undefined;
+      ? and(eq(scenarios.userId, userId), ilike(scenarios.title, `%${search}%`))
+      : eq(scenarios.userId, userId);
 
-    const scenariosList = await this.db
+    return await this.db
       .select()
       .from(scenarios)
       .where(whereCondition)
       .limit(limit)
       .offset(offset);
-
-    return scenariosList;
   }
 
-  async findOne(id: number): Promise<Scenario> {
+  async findOne(id: number, userId: number): Promise<Scenario> {
     const [scenario] = await this.db
       .select()
       .from(scenarios)
-      .where(eq(scenarios.id, id));
+      .where(and(eq(scenarios.id, id), eq(scenarios.userId, userId)));
 
     if (!scenario) {
       throw new NotFoundException(`Сценарий с ID ${id} не найден`);
@@ -62,24 +63,33 @@ export class ScenariosService {
     return scenario;
   }
 
-  async update(id: number, dto: UpdateScenarioDto): Promise<Scenario> {
-    await this.findOne(id);
+  async update(
+    id: number,
+    userId: number,
+    dto: UpdateScenarioDto,
+  ): Promise<Scenario> {
+    await this.findOne(id, userId);
 
-    const updateData: Partial<NewScenario> = { ...dto };
+    const updateData: Partial<NewScenario> = {
+      ...dto,
+      updatedAt: new Date().toISOString(),
+    };
 
-    const [updateScenario] = await this.db
+    const [updatedScenario] = await this.db
       .update(scenarios)
       .set(updateData)
-      .where(eq(scenarios.id, id))
+      .where(and(eq(scenarios.id, id), eq(scenarios.userId, userId)))
       .returning();
 
-    return updateScenario;
+    return updatedScenario;
   }
 
-  async remove(id: number): Promise<{ success: boolean }> {
-    await this.findOne(id);
+  async remove(id: number, userId: number): Promise<{ success: boolean }> {
+    await this.findOne(id, userId);
 
-    await this.db.delete(scenarios).where(eq(scenarios.id, id));
+    await this.db
+      .delete(scenarios)
+      .where(and(eq(scenarios.id, id), eq(scenarios.userId, userId)));
 
     return { success: true };
   }

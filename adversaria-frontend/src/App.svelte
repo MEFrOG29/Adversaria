@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import '$lib/styles/theme.css';
+  import '#lib/styles/theme.css';
   import { theme, type ThemeMode } from '#lib/stores/theme.store.ts';
 
   interface Props {
@@ -40,7 +40,7 @@
   .workspace {
     display: grid;
     grid-template-columns: 260px 1fr 320px;
-    height: 100vh;
+    height: 100dvh;
     width: 100vw;
     overflow: hidden;
     background: var(--bg-canvas);
@@ -50,9 +50,13 @@
   .sidebar-left,
   .sidebar-right {
     background: var(--bg-surface);
-    border-color: var(--border-color);
     padding: 16px;
+    height: 100%;
+    min-height: 0;
     overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
   }
 
   .sidebar-left {
